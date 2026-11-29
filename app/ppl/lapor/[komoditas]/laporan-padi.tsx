@@ -164,13 +164,13 @@ export async function LaporanPadi({ pengguna, q }: { pengguna: Pengguna; q: Reco
           </span>
           <div className="min-w-0 flex-1">
             <p className={`text-[11px] font-semibold ${sinkronHariIni ? "text-green-700" : "text-amber-700"}`}>
-              {sinkronHariIni ? "Sinkron e-Pusluh hari ini" : "Data hari ini belum disinkronkan"}
+              {sinkronHariIni ? "Terakhir sinkron e-Pusluh" : "Data hari ini belum disinkronkan"}
             </p>
             {sinkron && (
               <p className={`text-base leading-tight font-extrabold ${sinkronHariIni ? "text-green-900" : "text-amber-900"}`}>
                 {sinkronHariIni
-                  ? `${jamWIB.format(new Date(sinkron))} WIB`
-                  : `Terakhir ${tglPanjang(tanggalIsoWIB(sinkron))}, ${jamWIB.format(new Date(sinkron))} WIB`}
+                  ? `Hari ini, ${jamWIB.format(new Date(sinkron))} WIB`
+                  : `Terakhir sinkron ${tglPanjang(tanggalIsoWIB(sinkron))}, ${jamWIB.format(new Date(sinkron))} WIB`}
               </p>
             )}
           </div>
