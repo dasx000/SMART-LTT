@@ -4,6 +4,7 @@ import Form from "next/form";
 import { CalendarDays, Goal, Info, Sprout, Wheat } from "lucide-react";
 import { SelectOtomatis } from "@/components/select-otomatis";
 import { TombolMuatUlang } from "@/components/tombol-muat-ulang";
+import { TombolUnduh } from "@/components/tombol-unduh";
 import { wajibRole } from "@/lib/auth";
 import { KerangkaHalaman } from "@/components/kerangka-halaman";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -169,8 +170,13 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
       </div>
 
       <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-        <h3 className="text-sm font-bold text-gray-800">Rekapitulasi Luas Tambah Tanam (LTT) PM AAS</h3>
-        <p className="mb-4 text-[11px] text-gray-400">Periode: {judulPeriode}</p>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-gray-800">Rekapitulasi Luas Tambah Tanam (LTT) PM AAS</h3>
+            <p className="text-[11px] text-gray-400">Periode: {judulPeriode}</p>
+          </div>
+          <TombolUnduh href={`/api/unduh/pm-aas?tahun=${per.tahun}&bulan=${per.bulan}`} />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>

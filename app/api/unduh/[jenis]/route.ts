@@ -5,7 +5,7 @@ import { NAMA_BULAN, NAMA_BULAN_PENDEK, bulanTahunWIB, formatTanggalJam, tanggal
 import { HIJAU_TUA, headerKolom, rasio, type Blok, type Kolom, type Lembar, type Sel, type SpesifikasiExcel } from "@/lib/excel-spec";
 import {
   KOLOM_SARANA, KOMODITAS,
-  ambilLaporan, ambilProduktivitas, ambilSarana, daftarDesa, daftarKecamatan, desaBinaanSaya, desaRekapPpl,
+  ambilLaporan, ambilProduktivitas, ambilTargetPmAasRinci, ringkasanWilayah, ambilSarana, daftarDesa, daftarKecamatan, desaBinaanSaya, desaRekapPpl,
   rataPositif, rekapBulananPpl, rekapHarianPpl,
   rekapPerKecamatan,
   type Komoditas, type Supa,
@@ -26,6 +26,7 @@ const HAK: Record<string, Role[]> = {
   "rekap-dinas": ["admin_kab", "viewer"],
   "ltt-provinsi": ["admin_kab", "viewer"],
   "realisasi-ppl": ["admin_kab", "viewer"],
+  "pm-aas": ["admin_kab", "viewer"],
   "rekap-ppl": ["penyuluh", "admin_bpp"],
   "rekap-desa": ["admin_bpp"],
   "produktivitas": ["penyuluh", "admin_bpp", "admin_kab", "viewer"],
@@ -70,6 +71,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ jenis: stri
       case "rekap-kecamatan": return await unduhRekapKecamatan(s, q);
       case "rekap-dinas": return await unduhRekapDinas(s, q);
       case "ltt-provinsi": return await unduhLttProvinsi(s, q);
+      case "pm-aas": return await unduhPmAas(s, q);
       case "realisasi-ppl": return kirim(await specRealisasiPpl(s, { ...bulanDariQuery(q), kecamatanId: angka(q.get("kecamatan"), 1, 1_000_000, 0) || null }));
       case "rekap-ppl": return await unduhRekapPpl(s, p, q);
       case "rekap-desa": {
@@ -155,6 +157,39 @@ async function unduhRekapDinas(s: Supa, q: URLSearchParams) {
 // ─── LTT Padi format Provinsi (hari ini + 1 s.d hari ini) ─────────────────────
 async function unduhLttProvinsi(s: Supa, q: URLSearchParams) {
   return kirim(await specLttProvinsi(s, bulanDariQuery(q)));
+}
+
+// ─── Rekap LTT PM AAS (Padi) per kecamatan — sama dengan tabel /kab/pm-aas ───
+async function unduhPmAas(s: Supa, q: URLSearchParams) {
+  const { tahun, bulan } = bulanDariQuery(q);
+  const [r, tgt] = await Promise.all([ringkasanWilayah(s, tahun, bulan), ambilTargetPmAasRinci(s, tahun, bulan)]);
+  // Kecamatan tanpa target, tanam, dan panen PM AAS tidak ikut (sama seperti di halaman)
+  const baris = r.baris.filter((b) => (tgt.perKec.get(b.id) ?? 0) > 0 || b.pmAas.tanam > 0 || b.pmAas.panen > 0);
+  const periode = `${NAMA_BULAN[bulan - 1]} ${tahun}`;
+  const kolom: Kolom[] = [
+    { judul: "No", lebar: 5, jenis: "bulat" },
+    { judul: "Kecamatan", lebar: 24 },
+    { judul: "Target (Ha)", lebar: 14, jenis: "angka" },
+    { judul: "Tanam (Ha)", lebar: 14, jenis: "angka" },
+    { judul: "Capaian (%)", lebar: 14, jenis: "persen2" },
+    { judul: "Panen (Ha)", lebar: 14, jenis: "angka" },
+  ];
+  return kirim({
+    namaFile: ["Rekap_PM_AAS", `${NAMA_BULAN[bulan - 1]}_${tahun}`],
+    lembar: [
+      lembarTabel(
+        "Rekap PM AAS",
+        "REKAPITULASI LUAS TAMBAH TANAM (LTT) PM AAS (PADI)",
+        [`Periode: ${periode}`],
+        kolom,
+        baris.map((b, i) => {
+          const t = tgt.perKec.get(b.id) ?? 0;
+          return [i + 1, b.nama, t, b.pmAas.tanam, rasio(b.pmAas.tanam, t), b.pmAas.panen];
+        }),
+        { nilai: ["JUMLAH", "", tgt.total, r.pmAas.tanam, rasio(r.pmAas.tanam, tgt.total), r.pmAas.panen], gabung: 2 },
+      ),
+    ],
+  });
 }
 
 // ─── Rekap PPL bulanan / harian ───────────────────────────────────────────────
