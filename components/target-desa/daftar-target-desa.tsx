@@ -81,6 +81,10 @@ export function DaftarTargetDesa({
     );
   }, [perPpl, cari, status]);
 
+  // Total LBS mengikuti semua filter (kecamatan, PPL, status, cari)
+  const totalLbs = tampil.reduce((a, b) => a + (b.target?.luasBaku ?? 0), 0);
+  const lbsTerisi = tampil.filter((b) => b.target).length;
+
   const desaBuka = buka === null ? null : (baris.find((b) => b.id === buka) ?? null);
 
   function hapus(b: BarisTargetDesa) {
@@ -105,7 +109,7 @@ export function DaftarTargetDesa({
   return (
     <div>
       {/* Ringkasan: sisa kuota + progres */}
-      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className={`rounded-xl px-4 py-3 ${totalKuota <= 0 ? "bg-gray-50" : sisaKuota > 0 ? "bg-amber-50" : sisaKuota < 0 ? "bg-blue-50" : "bg-green-50"}`}>
           <p className="text-[10px] font-bold text-gray-500 uppercase">Sisa Kuota Target Tanam · {namaCakupan}</p>
           {totalKuota <= 0 ? (
@@ -127,6 +131,13 @@ export function DaftarTargetDesa({
           <span className="mt-1 block h-2 overflow-hidden rounded-full bg-gray-200">
             <span className={`block h-full rounded-full ${persen >= 100 ? "bg-green-500" : persen >= 50 ? "bg-amber-400" : "bg-red-400"}`} style={{ width: `${persen}%` }} />
           </span>
+        </div>
+        <div className="rounded-xl bg-gray-50 px-4 py-3">
+          <p className="text-[10px] font-bold text-gray-500 uppercase">{kom === "Padi" ? "Total LBS" : "Total Luas Baku Lahan"}</p>
+          <p className="text-lg font-bold text-gray-800">{formatAngka(totalLbs)} Ha</p>
+          <p className="text-[11px] text-gray-500">
+            Dari {lbsTerisi} / {tampil.length} desa yang tampil
+          </p>
         </div>
       </div>
 

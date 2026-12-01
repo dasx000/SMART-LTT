@@ -40,7 +40,7 @@ function Persen({ p, adaTarget, tebal }: { p: number; adaTarget: boolean; tebal?
 }
 
 /** Tabel LTT Padi format laporan Provinsi: realisasi hari ini + kumulatif 1 s.d hari ini per kecamatan. */
-export function TabelLttProvinsi({ data }: { data: Data }) {
+export function TabelLttProvinsi({ data, sinkron }: { data: Data; sinkron?: string }) {
   const tgl = Number(data.akhir.slice(8, 10));
   const namaBulan = NAMA_BULAN[data.bulan - 1];
   const hariIniTeks = `${tgl} ${namaBulan} ${data.tahun}`;
@@ -126,6 +126,7 @@ export function TabelLttProvinsi({ data }: { data: Data }) {
           <li><b>Persentase</b> = Total LTT {sd} ÷ Target LTT bulan {namaBulan} × 100%.</li>
           <li>Hanya jenis yang tampil di tabel yang dihitung; Oplah 2024/2025 (non PM-AAS), CSR, dan Rehab Bencana tidak dihitung.</li>
           <li>Angka <span className="text-gray-300">0</span> ditulis samar agar data yang berisi lebih mudah terlihat.</li>
+          {sinkron && <li>Data Padi bersumber dari sinkron e-Pusluh · sinkron terakhir: <b>{sinkron}</b>.</li>}
         </ul>
       </div>
     </div>

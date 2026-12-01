@@ -18,6 +18,7 @@ import { TabelLttProvinsi } from "@/components/tabel-ltt-provinsi";
 import { Donut, Gauge } from "@/components/grafik";
 import { TabDashboardKab } from "@/components/tab-dashboard-kab";
 import { teksParam, urlDengan, type CariParam } from "@/lib/param";
+import { sinkronTerakhir, teksSinkron } from "@/lib/sinkron";
 
 export const metadata: Metadata = { title: "Smart Dashboard — SMART LTT" };
 
@@ -51,11 +52,13 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
   const capaian = (PILIH_CAPAIAN as readonly string[]).includes(teksParam(q, "capaian") ?? "") ? (teksParam(q, "capaian") as (typeof PILIH_CAPAIAN)[number]) : "Padi";
 
   const s = await supabaseServer();
-  const [r, targetPmAas, prov] = await Promise.all([
+  const [r, targetPmAas, prov, waktuSinkron] = await Promise.all([
     ringkasanWilayah(s, per.tahun, per.bulan),
     ambilTargetPmAas(s, per.tahun, per.bulan),
     rekapProvinsiPadi(s, per.tahun, per.bulan),
+    sinkronTerakhir(),
   ]);
+  const sinkron = teksSinkron(waktuSinkron, true);
   const dinas = rekapDinas(r.kecs, r.laporan);
   const padiJenis = padiPerJenis(r.laporan);
 
@@ -233,10 +236,13 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
             </tfoot>
           </table>
         </div>
+        <p className="mt-3 text-[11px] text-gray-400">
+          Data Padi bersumber dari sinkron e-Pusluh · sinkron terakhir: <b className="text-gray-500">{sinkron}</b>
+        </p>
       </div>
 
       {/* LTT Padi format Provinsi — bulan terpilih (1 s.d hari ini / akhir bulan) */}
-      <TabelLttProvinsi data={prov} />
+      <TabelLttProvinsi data={prov} sinkron={sinkron} />
     </>
   );
 }

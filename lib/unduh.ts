@@ -3,6 +3,7 @@ import { NAMA_BULAN, formatTanggalJam, tanggalIsoWIB } from "@/lib/format";
 import { warnaSelisih } from "@/lib/warna-persen";
 import { headerKolom, type Blok, type Kolom, type Lembar, type Sel, type SpesifikasiExcel } from "@/lib/excel-spec";
 import { rekapRealisasiPpl } from "@/lib/realisasi-ppl";
+import { sinkronTerakhir, teksSinkron } from "@/lib/sinkron";
 import { KOLOM_DINAS, KOLOM_PROV, ambilLaporan, daftarDesa, daftarKecamatan, laporanBulan, ringkasanWilayah, semuaJenisPadi, semuaLaporanTersaring, rekapDinas, rekapProvinsiPadi, type Komoditas, type RincianKom, type Supa } from "@/lib/data";
 
 /**
@@ -120,7 +121,7 @@ export async function specLaporan(
 export type PeriodeDinas = { tahun: number; bulan: number } | { tanggal: string };
 
 export async function specRekapDinas(s: Supa, periode: PeriodeDinas): Promise<SpesifikasiExcel> {
-  const kecs = await daftarKecamatan(s);
+  const [kecs, sinkron] = await Promise.all([daftarKecamatan(s), sinkronTerakhir()]);
   const harian = "tanggal" in periode;
   const laporan = harian
     ? await ambilLaporan(s, rentangTanggal(periode.tanggal, periode.tanggal), kecs)
@@ -160,6 +161,9 @@ export async function specRekapDinas(s: Supa, periode: PeriodeDinas): Promise<Sp
         },
         { t: "data", baris: rows.map((b, i) => [i + 1, b.kecamatan, ...nilai(b).map(sel)]) },
         { t: "total", nilai: ["JUMLAH", "", ...total], gabung: 2 },
+        { t: "kosong" },
+        { t: "catatan", teks: `• Data Padi bersumber dari sinkron e-Pusluh; sinkron terakhir: ${teksSinkron(sinkron)}.` },
+        { t: "catatan", teks: `• File diunduh: ${formatTanggalJam(new Date())} WIB.` },
       ],
     }],
   };
@@ -174,7 +178,7 @@ const WARNA_PERSEN = (p: number) => (p >= 85 ? PERSEN_HIJAU : p >= 60 ? PERSEN_K
 
 /** Bulan berjalan → realisasi hari ini + kumulatif 1 s.d hari ini. Bulan lalu → s.d tanggal terakhir bulan itu. */
 export async function specLttProvinsi(s: Supa, { tahun, bulan }: { tahun: number; bulan: number }): Promise<SpesifikasiExcel> {
-  const d = await rekapProvinsiPadi(s, tahun, bulan);
+  const [d, sinkron] = await Promise.all([rekapProvinsiPadi(s, tahun, bulan), sinkronTerakhir()]);
   const tgl = Number(d.akhir.slice(8, 10));
   const bln = NAMA_BULAN[d.bulan - 1];
   const hariIniTeks = `${tgl} ${bln} ${d.tahun}`;
@@ -278,6 +282,8 @@ export async function specLttProvinsi(s: Supa, { tahun, bulan }: { tahun: number
         { t: "catatan", teks: `• Persentase = Total LTT ${sd} ÷ Target LTT bulan ${bln} × 100%.` },
         { t: "catatan", teks: "• Hanya jenis yang tampil di tabel yang dihitung; Oplah 2024/2025 (non PM-AAS), CSR, dan Rehab Bencana tidak dihitung." },
         { t: "catatan", teks: "• Angka 0 ditulis samar agar data yang berisi lebih mudah terlihat." },
+        { t: "catatan", teks: `• Data Padi bersumber dari sinkron e-Pusluh; sinkron terakhir: ${teksSinkron(sinkron)}.` },
+        { t: "catatan", teks: `• File diunduh: ${formatTanggalJam(new Date())} WIB.` },
       ],
     }],
   };

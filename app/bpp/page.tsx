@@ -10,6 +10,7 @@ import { daftarAnggota } from "@/lib/pengguna";
 import { KartuCapaian, PilihPeriode } from "@/components/dashboard";
 import { JudulHalaman, Kosong } from "@/components/ui";
 import { TombolUnduh } from "@/components/tombol-unduh";
+import { LabelSinkron } from "@/components/label-sinkron";
 import { teksParam, urlDengan, type CariParam } from "@/lib/param";
 
 export const metadata: Metadata = { title: "Dashboard BPP — SMART LTT" };
@@ -84,7 +85,12 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
       <JudulHalaman
         judul={`Menu Utama BPP · ${namaKec}`}
         sub={`Bulan ${NAMA_BULAN[per.bulan - 1]} ${per.tahun}`}
-        aksi={<PilihPeriode dasar="/bpp" nilai={per} pilihan={per.pilihan.slice(0, 5)} tersembunyi={kom === "Padi" ? undefined : { komoditas: kom }} />}
+        aksi={
+          <div className="flex flex-wrap items-center gap-2">
+            <LabelSinkron />
+            <PilihPeriode dasar="/bpp" nilai={per} pilihan={per.pilihan.slice(0, 5)} tersembunyi={kom === "Padi" ? undefined : { komoditas: kom }} />
+          </div>
+        }
       />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">

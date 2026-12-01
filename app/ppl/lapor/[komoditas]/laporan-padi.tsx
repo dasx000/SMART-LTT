@@ -5,7 +5,7 @@ import type { Pengguna } from "@/lib/auth";
 import { KepalaPanel } from "@/components/kerangka-halaman";
 import { TanggalOtomatis } from "@/components/tanggal-otomatis";
 import { supabaseServer } from "@/lib/supabase/server";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { sinkronTerakhir } from "@/lib/sinkron";
 import { ambilSemua } from "@/lib/supabase/ambil-semua";
 import { desaBinaanSaya } from "@/lib/data";
 import { NAMA_BULAN_PENDEK, formatAngka, tanggalIsoWIB } from "@/lib/format";
@@ -60,22 +60,6 @@ const WARNA_STATUS: { cocok: RegExp; kelas: string }[] = [
 
 function kelasStatus(st: string): string {
   return WARNA_STATUS.find((w) => w.cocok.test(st))?.kelas ?? "border-gray-200 bg-gray-50 text-gray-600";
-}
-
-/** Waktu sinkron e-Pusluh terakhir yang sukses. logs_sinkron tidak bisa dibaca PPL (RLS) → baca di server, hanya jamnya. */
-async function sinkronTerakhir(): Promise<string | null> {
-  try {
-    const { data } = await supabaseAdmin()
-      .from("logs_sinkron")
-      .select("waktu")
-      .like("status", "Sukses%")
-      .order("id", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    return (data?.waktu as string | undefined) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export async function LaporanPadi({ pengguna, q }: { pengguna: Pengguna; q: Record<string, string | string[] | undefined> }) {
