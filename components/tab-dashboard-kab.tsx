@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { LabelSinkron } from "@/components/label-sinkron";
 
 /** Tab dashboard Kab (gaya lama): Ringkasan / Padi / Jagung / Ubi Kayu — masing-masing URL sendiri. */
 const TAB = [
@@ -27,10 +26,7 @@ export function TabDashboardKab({ aktif, kanan }: { aktif: string; kanan?: React
           </Link>
         ))}
       </nav>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <LabelSinkron />
-        {kanan}
-      </div>
+      {kanan}
     </div>
   );
 }
