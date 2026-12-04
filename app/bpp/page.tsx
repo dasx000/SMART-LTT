@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, ClipboardList, Goal, MapPinned, Users, Warehouse } from "lucide-react";
+import { ArrowRight, CheckCircle2, ClipboardList, Goal, MapPinned, Sprout, Users, Warehouse } from "lucide-react";
 import { wajibRole } from "@/lib/auth";
 import { KerangkaHalaman } from "@/components/kerangka-halaman";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -27,6 +27,7 @@ const MENU = [
   { href: "/bpp/target", label: <>Target<br />Komoditas</>, ikon: <Goal />, warna: "bg-blue-50 text-blue-600 group-hover:bg-blue-100" },
   { href: "/bpp/pengguna", label: <>Manajemen<br />Akun PPL</>, ikon: <Users />, warna: "bg-purple-50 text-purple-600 group-hover:bg-purple-100" },
   { href: "/bpp/produktivitas", label: <>Produktivitas<br />& Sarana</>, ikon: <Warehouse />, warna: "bg-lime-50 text-lime-700 group-hover:bg-lime-100" },
+  { href: "/bpp/tanaman", label: <>Pantau<br />Tanaman</>, ikon: <Sprout />, warna: "bg-green-50 text-green-600 group-hover:bg-green-100" },
 ];
 
 // Server Component penuh — tidak ada JS dashboard di browser.

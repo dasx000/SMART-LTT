@@ -49,6 +49,7 @@ const MENU_BPP: Item[] = [
   { href: "/bpp/laporan", label: "Laporan LTT", ikon: <FileText size={18} /> },
   { href: "/bpp/target", label: "Target Komoditas", ikon: <Goal size={18} /> },
   { href: "/bpp/produktivitas", label: "Produktivitas & Sarana", ikon: <Warehouse size={18} />, baru: "2026-11-17" },
+  { href: "/bpp/tanaman", label: "Pantau Tanaman", ikon: <Leaf size={18} />, baru: "2026-12-04" },
   { href: "/bpp/pengguna", label: "Manajemen Akun PPL", ikon: <Users size={18} /> },
 ];
 
