@@ -7,7 +7,10 @@
  *  1. Laporan diurutkan per tanggal (WIB). Tiap laporan tanam = satu "petak" (digabung per tanggal).
  *  2. Laporan panen mengurangi petak PALING LAMA yang umurnya sudah ≥ MIN_HST_PANEN pada tanggal panen.
  *     Panen yang tak punya pasangan (tanam sebelum data ada, mis. data Padi mulai 31 Mar 2026) diabaikan.
- *  3. Sisa luas tiap petak = belum dilapor panen; statusnya dari umur hari ini menurut jenisnya.
+ *     Panen juga TIDAK dipasangkan ke petak yang umurnya sudah > BATAS_TAMPIL_HARI pada tanggal panen
+ *     (pasti sudah lama dipanen) — supaya sisa tanam lama tak "memakan" panen musim berikutnya.
+ *  3. Koreksi PPL (ltt.pantau_koreksi, per tanggal tanam) mengurangi sisa petak setelah panen dipasangkan.
+ *  4. Sisa luas tiap petak = belum dilapor panen; statusnya dari umur hari ini menurut jenisnya.
  */
 
 export type KomoditasPantau = "Padi" | "Jagung";
@@ -74,6 +77,30 @@ export type BarisLaporan = {
 
 export type PanenTercatat = { tanggal: string; hst: number; luas: number };
 
+/** Alasan koreksi kartu (pilihan tetap, tanpa ketik manual). Disepakati pengguna 5 Des 2026. */
+export const ALASAN_KOREKSI = {
+  puso: "Puso/rusak",
+  sudah_panen: "Sudah dilapor panen",
+  lainnya: "Lainnya",
+} as const;
+export type AlasanKoreksi = keyof typeof ALASAN_KOREKSI;
+
+/** Satu baris koreksi PPL untuk satu tanggal tanam. */
+export type KoreksiTanam = {
+  desaId: number;
+  komoditas: string;
+  jenisLtt: string;
+  metode: string;
+  tanggalTanam: string; // YYYY-MM-DD
+  luas: number;
+  alasan: AlasanKoreksi;
+};
+
+/** Kunci satu tanggal tanam — sama dengan kolom kunci ltt.pantau_koreksi. */
+export function kunciTanam(x: { desaId: number; komoditas: string; jenisLtt: string; metode: string; tanggalTanam: string }): string {
+  return `${x.desaId}|${x.komoditas}|${x.jenisLtt}|${x.metode}|${x.tanggalTanam}`;
+}
+
 export type Petak = {
   desaId: number;
   komoditas: KomoditasPantau;
@@ -83,6 +110,9 @@ export type Petak = {
   tanggalTanam: string;
   luasTanam: number;
   panen: PanenTercatat[];
+  /** Luas yang dikoreksi PPL (sudah dibatasi sebesar sisa setelah panen). */
+  koreksi: number;
+  alasanKoreksi: AlasanKoreksi[];
   sisa: number;
   hst: number;
   status: StatusPantau;
@@ -104,7 +134,17 @@ function tambahHari(iso: string, n: number): string {
 
 type PetakKerja = { jenis: JenisTanam; tanggal: string; luas: number; sisa: number; panen: PanenTercatat[] };
 
-export function hitungPantau(baris: BarisLaporan[], hariIni: string): Petak[] {
+export function hitungPantau(baris: BarisLaporan[], hariIni: string, koreksi: KoreksiTanam[] = []): Petak[] {
+  const koreksiPer = new Map<string, { luas: number; alasan: Set<AlasanKoreksi> }>();
+  for (const k of koreksi) {
+    const kunci = kunciTanam(k);
+    const ada = koreksiPer.get(kunci);
+    if (ada) {
+      ada.luas += k.luas;
+      ada.alasan.add(k.alasan);
+    } else koreksiPer.set(kunci, { luas: k.luas, alasan: new Set([k.alasan]) });
+  }
+
   const grup = new Map<string, BarisLaporan[]>();
   for (const b of baris) {
     const k = `${b.desa_id}|${b.komoditas}|${b.jenisLtt}|${b.metode}`;
@@ -138,6 +178,7 @@ export function hitungPantau(baris: BarisLaporan[], hariIni: string): Petak[] {
         if (p <= EPS) break;
         const hst = hPanen - keHari(t.tanggal);
         if (hst < MIN_HST_PANEN) break; // petak urut tanggal → sisanya lebih muda
+        if (hst > BATAS_TAMPIL_HARI) continue; // tanam terlalu lama → anggap sudah selesai
         if (t.sisa <= EPS) continue;
         const ambil = Math.min(t.sisa, p);
         t.sisa -= ambil;
@@ -148,6 +189,11 @@ export function hitungPantau(baris: BarisLaporan[], hariIni: string): Petak[] {
     }
 
     for (const t of petak) {
+      const kor = koreksiPer.get(
+        kunciTanam({ desaId: list[0].desa_id, komoditas: list[0].komoditas, jenisLtt: list[0].jenisLtt, metode: list[0].metode, tanggalTanam: t.tanggal }),
+      );
+      const dikoreksi = kor ? Math.min(t.sisa, kor.luas) : 0;
+      t.sisa -= dikoreksi;
       if (t.sisa <= EPS) continue;
       const umur = UMUR_PANEN[t.jenis];
       const hst = hIni - keHari(t.tanggal);
@@ -162,6 +208,8 @@ export function hitungPantau(baris: BarisLaporan[], hariIni: string): Petak[] {
         tanggalTanam: t.tanggal,
         luasTanam: t.luas,
         panen: t.panen,
+        koreksi: Math.round(dikoreksi * 100) / 100,
+        alasanKoreksi: kor && dikoreksi > EPS ? [...kor.alasan] : [],
         sisa: Math.round(t.sisa * 100) / 100,
         hst,
         status,

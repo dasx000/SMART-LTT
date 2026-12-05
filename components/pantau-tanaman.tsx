@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, ExternalLink, Hourglass, Info, LeafyGreen, NotebookPen, Wheat } from "lucide-react";
+import { ChevronDown, History, Hourglass, Info, LeafyGreen, NotebookPen, Wheat } from "lucide-react";
 import { NAMA_BULAN_PENDEK, formatAngka } from "@/lib/format";
 import {
+  ALASAN_KOREKSI,
   BATAS_TAMPIL_HARI,
   LABEL_JENIS,
   UMUR_PANEN,
@@ -10,13 +11,14 @@ import {
   type Petak,
   type StatusPantau,
 } from "@/app/ppl/tanaman/hitung";
+import type { RiwayatKoreksi } from "@/app/ppl/tanaman/data";
+import { FormKoreksi, TombolBatalKoreksi } from "@/app/ppl/tanaman/koreksi";
 
 /**
  * Tampilan Pantau Tanaman yang dipakai bersama halaman PPL (/ppl/tanaman) dan BPP (/bpp/tanaman).
  * Server Component, tanpa JS di browser (buka-tutup kartu memakai <details>).
  */
 
-const EPUSLUH_LTT = "https://dev.epusluh.id/ltt/list"; // laporan Padi diinput di e-Pusluh (sama dgn /ppl/lapor/padi)
 
 export function RingkasPantau({ petak }: { petak: Petak[] }) {
   const per = (st: StatusPantau) => petak.filter((x) => x.status === st);
@@ -31,7 +33,7 @@ export function RingkasPantau({ petak }: { petak: Petak[] }) {
 
 /**
  * Daftar kartu per status. `pplDesa` (BPP): nama PPL pembina tiap desa, ditampilkan di kartu.
- * `bisaLapor` (PPL): tampilkan tombol Lapor Panen.
+ * `bisaLapor` (PPL): tombol Lapor Panen (Jagung) dan tombol Koreksi di kartu 🔴 lewat waktu.
  */
 export function DaftarPantau({
   petak,
@@ -77,7 +79,7 @@ export function DaftarPantau({
   );
 }
 
-export function KeteranganPantau() {
+export function KeteranganPantau({ untuk }: { untuk: "ppl" | "bpp" }) {
   return (
     <div className="mt-8 flex gap-2 rounded-xl border border-gray-200 bg-gray-50 p-3 text-[11px] leading-relaxed text-gray-500">
       <Info size={14} className="mt-0.5 shrink-0" />
@@ -99,11 +101,59 @@ export function KeteranganPantau() {
           Dihitung dari tanggal laporan tanam; laporan panen dipasangkan ke laporan tanam paling lama di desa yang sama dengan jenis
           LTT dan metode yang sama. Kartu hilang setelah panennya dilaporkan (Padi: setelah data e-Pusluh tersinkron), atau
           otomatis setelah lebih dari {BATAS_TAMPIL_HARI} hari sejak tanam.{" "}
-          <b className="font-semibold text-gray-600">Fitur ini belum mengenali tanaman puso/rusak</b> — jika tanaman pada kartu memang puso atau
-          rusak (tidak dipanen), abaikan saja kartunya.
+          <b className="font-semibold text-gray-600">Fitur ini belum mengenali tanaman puso/rusak.</b>{" "}
+          {untuk === "ppl"
+            ? "Jika tanaman puso/rusak, atau panennya sudah dilaporkan tetapi kartu masih lewat waktu, gunakan tombol Koreksi di kartu. Koreksi hanya menghilangkan peringatan, tidak mengubah data laporan LTT, dan bisa dibatalkan di Riwayat Koreksi."
+            : "PPL dapat mengoreksi kartu lewat waktu (mis. tanaman puso/rusak); koreksinya tampil di Riwayat Koreksi. Koreksi hanya menghilangkan peringatan, tidak mengubah data laporan LTT."}
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * Riwayat koreksi PPL (tanggal tanam yang masih relevan), terbaru dulu. Dibuka-tutup.
+ * PPL (`bisaBatal`): ada tombol Batal. BPP: hanya melihat, dengan nama PPL pembuat.
+ */
+export function RiwayatKoreksiPantau({
+  riwayat,
+  namaDesa,
+  bisaBatal,
+}: {
+  riwayat: RiwayatKoreksi[];
+  namaDesa: Map<number, string>;
+  bisaBatal: boolean;
+}) {
+  if (riwayat.length === 0) return null;
+  const total = riwayat.reduce((a, r) => a + r.luas, 0);
+  return (
+    <details className="group mt-6 rounded-2xl border border-gray-200 bg-white shadow-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2 p-3.5 [&::-webkit-details-marker]:hidden">
+        <History size={16} className="shrink-0 text-gray-500" />
+        <span className="flex-1 text-sm font-bold text-gray-700">
+          Riwayat Koreksi <span className="font-normal text-gray-500">({riwayat.length} · {formatAngka(total)} ha)</span>
+        </span>
+        <ChevronDown size={18} className="shrink-0 text-gray-400 transition-transform group-open:rotate-180" />
+      </summary>
+      <ul className="divide-y divide-gray-100 border-t border-gray-100">
+        {riwayat.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 px-3.5 py-2.5 text-xs">
+            <div className="min-w-0">
+              <p className="font-semibold text-gray-800">
+                {r.komoditas === "Padi" && r.metode === "PM AAS" ? "Padi PM AAS" : r.komoditas} · Desa {namaDesa.get(r.desaId) ?? "-"}
+              </p>
+              <p className="text-[11px] text-gray-600">
+                Tanam {tgl(r.tanggalTanam)} · <b>{formatAngka(r.luas)} ha</b> · {ALASAN_KOREKSI[r.alasan]}
+              </p>
+              <p className="text-[10px] text-gray-400">
+                {r.komoditas === "Padi" && <>{r.jenisLtt} · </>}oleh {r.namaPembuat} · {tglWaktu(r.dibuatPada)}
+              </p>
+            </div>
+            {bisaBatal && <TombolBatalKoreksi id={r.id} />}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -140,6 +190,12 @@ function gabung(list: Petak[]): Grup[] {
 function tgl(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return `${d} ${NAMA_BULAN_PENDEK[m - 1]} ${y}`;
+}
+
+function tglWaktu(iso: string): string {
+  const d = new Date(iso);
+  const f = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return f.format(d);
 }
 
 function tglPendek(iso: string): string {
@@ -237,9 +293,15 @@ function Kartu({ g, desa, ppl, bisaLapor }: { g: Grup; desa: string; ppl?: strin
           return (
             <div key={x.tanggalTanam} className="py-0.5">
               <Rincian label={`Tanam ${tgl(x.tanggalTanam)} (${x.hst} ${satuan})`} nilai={`${formatAngka(x.sisa)} ha`} />
-              {panen > 0 && (
+              {(panen > 0 || x.koreksi > 0) && (
                 <p className="pl-2 text-[10px] text-gray-400">
-                  dari {formatAngka(x.luasTanam)} ha, {formatAngka(panen)} ha sudah dilapor panen
+                  dari {formatAngka(x.luasTanam)} ha
+                  {panen > 0 && <>, {formatAngka(panen)} ha sudah dilapor panen</>}
+                  {x.koreksi > 0 && (
+                    <>
+                      , {formatAngka(x.koreksi)} ha dikoreksi ({x.alasanKoreksi.map((a) => ALASAN_KOREKSI[a]).join(", ")})
+                    </>
+                  )}
                 </p>
               )}
             </div>
@@ -253,24 +315,24 @@ function Kartu({ g, desa, ppl, bisaLapor }: { g: Grup; desa: string; ppl?: strin
         )}
       </div>
 
-      {bisaLapor && g.status !== "belum" && (
+      {bisaLapor && ((!padi && g.status !== "belum") || g.status === "lewat") && (
         <div className="flex flex-wrap items-center gap-2 px-3.5 pb-3.5">
-          {padi ? (
-            <a
-              href={EPUSLUH_LTT}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-green-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-green-700 active:scale-95"
-            >
-              <NotebookPen size={14} /> Lapor Panen di e-Pusluh <ExternalLink size={12} />
-            </a>
-          ) : (
+          {!padi && (
             <Link
               href="/ppl/lapor/jagung?form=baru"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-green-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-green-700 active:scale-95"
             >
               <NotebookPen size={14} /> Lapor Panen
             </Link>
+          )}
+          {g.status === "lewat" && (
+            <FormKoreksi
+              desaId={g.desaId}
+              komoditas={g.komoditas}
+              jenisLtt={g.jenisLtt}
+              metode={g.metode}
+              baris={g.petak.map((x) => ({ tanggalTanam: x.tanggalTanam, label: tgl(x.tanggalTanam), sisa: x.sisa }))}
+            />
           )}
         </div>
       )}

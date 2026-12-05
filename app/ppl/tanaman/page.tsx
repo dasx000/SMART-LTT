@@ -6,9 +6,9 @@ import { KerangkaHalaman } from "@/components/kerangka-halaman";
 import { supabaseServer } from "@/lib/supabase/server";
 import { desaBinaanSaya } from "@/lib/data";
 import { teksParam, type CariParam } from "@/lib/param";
-import { DaftarPantau, KeteranganPantau, KosongPantau, RingkasPantau } from "@/components/pantau-tanaman";
+import { DaftarPantau, KeteranganPantau, KosongPantau, RingkasPantau, RiwayatKoreksiPantau } from "@/components/pantau-tanaman";
 import type { KomoditasPantau } from "./hitung";
-import { muatPantau } from "./data";
+import { muatKoreksi, muatPantau } from "./data";
 
 export const metadata: Metadata = { title: "Pantau Tanaman — SMART LTT" };
 
@@ -51,8 +51,11 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
     return <KosongPantau>Belum ada desa binaan. Hubungi admin BPP untuk mengatur WKPP Anda.</KosongPantau>;
   }
 
-  const semua = await muatPantau(s, desa.map((d) => d.id));
+  const desaIds = desa.map((d) => d.id);
+  const koreksi = await muatKoreksi(s, desaIds);
+  const semua = await muatPantau(s, desaIds, koreksi);
   const petak = filter.kom ? semua.filter((x) => x.komoditas === filter.kom) : semua;
+  const riwayat = filter.kom ? koreksi.filter((x) => x.komoditas === filter.kom) : koreksi;
 
   return (
     <>
@@ -80,7 +83,8 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
       </div>
 
       <DaftarPantau petak={petak} namaDesa={namaDesa} bisaLapor />
-      <KeteranganPantau />
+      <RiwayatKoreksiPantau riwayat={riwayat} namaDesa={namaDesa} bisaBatal />
+      <KeteranganPantau untuk="ppl" />
     </>
   );
 }

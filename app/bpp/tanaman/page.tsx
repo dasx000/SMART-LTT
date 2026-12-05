@@ -5,10 +5,10 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { daftarDesa } from "@/lib/data";
 import { daftarAnggota } from "@/lib/pengguna";
 import { FormFilter, JudulHalaman, Kosong, Pilihan } from "@/components/ui";
-import { DaftarPantau, KeteranganPantau, RingkasPantau } from "@/components/pantau-tanaman";
+import { DaftarPantau, KeteranganPantau, RingkasPantau, RiwayatKoreksiPantau } from "@/components/pantau-tanaman";
 import { teksParam, type CariParam } from "@/lib/param";
 import type { KomoditasPantau } from "@/app/ppl/tanaman/hitung";
-import { muatPantau } from "@/app/ppl/tanaman/data";
+import { muatKoreksi, muatPantau } from "@/app/ppl/tanaman/data";
 
 export const metadata: Metadata = { title: "Pantau Tanaman BPP — SMART LTT" };
 
@@ -53,8 +53,10 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
   }
 
   const desaIds = pilihPpl ? desa.filter((d) => pilihPpl.desaIds.includes(d.id)).map((d) => d.id) : desa.map((d) => d.id);
-  const semua = await muatPantau(s, desaIds);
+  const koreksi = await muatKoreksi(s, desaIds);
+  const semua = await muatPantau(s, desaIds, koreksi);
   const petak = filterKom.kom ? semua.filter((x) => x.komoditas === filterKom.kom) : semua;
+  const riwayat = filterKom.kom ? koreksi.filter((x) => x.komoditas === filterKom.kom) : koreksi;
 
   return (
     <>
@@ -68,7 +70,8 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
       </FormFilter>
       <RingkasPantau petak={petak} />
       <DaftarPantau petak={petak} namaDesa={namaDesa} pplDesa={pplDesa} bisaLapor={false} />
-      <KeteranganPantau />
+      <RiwayatKoreksiPantau riwayat={riwayat} namaDesa={namaDesa} bisaBatal={false} />
+      <KeteranganPantau untuk="bpp" />
     </>
   );
 }
