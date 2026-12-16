@@ -4,7 +4,7 @@ import { warnaSelisih } from "@/lib/warna-persen";
 import { headerKolom, type Blok, type Kolom, type Lembar, type Sel, type SpesifikasiExcel } from "@/lib/excel-spec";
 import { rekapRealisasiPpl } from "@/lib/realisasi-ppl";
 import { sinkronTerakhir, teksSinkron } from "@/lib/sinkron";
-import { KOLOM_DINAS, KOLOM_PROV, ambilLaporan, daftarDesa, daftarKecamatan, laporanBulan, ringkasanWilayah, semuaJenisPadi, semuaLaporanTersaring, rekapDinas, rekapProvinsiPadi, type Komoditas, type RincianKom, type Supa } from "@/lib/data";
+import { KOLOM_DINAS, KOLOM_PROV, ambilLaporan, ambilTargetPmAasRinci, pmAasPerKec, daftarDesa, daftarKecamatan, laporanBulan, ringkasanWilayah, semuaJenisPadi, semuaLaporanTersaring, rekapDinas, rekapProvinsiPadi, type Komoditas, type RincianKom, type Supa } from "@/lib/data";
 
 /**
  * Spesifikasi Excel yang dipakai bersama oleh tombol unduh (/api/unduh, sesi login) dan
@@ -406,6 +406,42 @@ export async function specRekapDesa(s: Supa, f: { tahun: number; bulan: number; 
         baris.map((b, i) => [i + 1, b.nama, ...isi.map((c) => b.kom[f.kom][c.k])]),
         { nilai: ["JUMLAH", "", ...isi.map((c) => jumlah(c.k))], gabung: 2 },
         { beku: { y: 5 } },
+      ),
+    ],
+  };
+}
+
+/**
+ * Rekap LTT PM AAS (Padi) SATU HARI per kecamatan — padanan mode "Hari Ini" di /kab/pm-aas.
+ * Target = target bulan dari tanggal itu (pembanding); Capaian tidak dihitung karena target bersifat bulanan.
+ */
+export async function specPmAasHarian(s: Supa, tanggal: string): Promise<SpesifikasiExcel> {
+  const [y, m] = tanggal.split("-").map(Number);
+  const kecs = await daftarKecamatan(s);
+  const [lap, tgt] = await Promise.all([ambilLaporan(s, rentangTanggal(tanggal, tanggal), kecs), ambilTargetPmAasRinci(s, y, m)]);
+  const pm = pmAasPerKec(lap);
+  const nol = { tanam: 0, panen: 0 };
+  const baris = kecs.filter((k) => (tgt.perKec.get(k.id) ?? 0) > 0 || (pm.perKec.get(k.id)?.tanam ?? 0) > 0 || (pm.perKec.get(k.id)?.panen ?? 0) > 0);
+  const kolom: Kolom[] = [
+    { judul: "No", lebar: 5, jenis: "bulat" },
+    { judul: "Kecamatan", lebar: 24 },
+    { judul: `Target ${NAMA_BULAN[m - 1]} (Ha)`, lebar: 16, jenis: "angka" },
+    { judul: "Tanam (Ha)", lebar: 14, jenis: "angka" },
+    { judul: "Panen (Ha)", lebar: 14, jenis: "angka" },
+  ];
+  return {
+    namaFile: ["Rekap_PM_AAS_Harian", tanggal],
+    lembar: [
+      lembarTabel(
+        "Rekap PM AAS",
+        "REKAPITULASI LUAS TAMBAH TANAM (LTT) PM AAS (PADI) — HARIAN",
+        [`Tanggal: ${tanggalPanjang(tanggal)}`],
+        kolom,
+        baris.map((k, i) => {
+          const v = pm.perKec.get(k.id) ?? nol;
+          return [i + 1, k.nama, tgt.perKec.get(k.id) ?? 0, v.tanam, v.panen];
+        }),
+        { nilai: ["JUMLAH", "", tgt.total, pm.total.tanam, pm.total.panen], gabung: 2 },
       ),
     ],
   };

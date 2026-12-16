@@ -8,8 +8,10 @@ import { TombolUnduh } from "@/components/tombol-unduh";
 import { wajibRole } from "@/lib/auth";
 import { KerangkaHalaman } from "@/components/kerangka-halaman";
 import { supabaseServer } from "@/lib/supabase/server";
-import { NAMA_BULAN, bulanTahunWIB, formatAngka } from "@/lib/format";
-import { ambilTargetPmAasRinci, kodePeriode, periodeDariParam, ringkasanWilayah } from "@/lib/data";
+import { NAMA_BULAN, bulanTahunWIB, formatAngka, tanggalIsoWIB } from "@/lib/format";
+import { ambilLaporan, ambilTargetPmAasRinci, kodePeriode, periodeDariParam, pmAasPerKec, ringkasanWilayah } from "@/lib/data";
+import { rentangTanggal, tanggalPanjang } from "@/lib/unduh";
+import { TanggalOtomatis } from "@/components/tanggal-otomatis";
 import { Gauge } from "@/components/grafik";
 import { teksParam, urlDengan, type CariParam } from "@/lib/param";
 import { KotakLegendaPersen, levelPersen } from "@/components/tabel-ltt-provinsi";
@@ -37,13 +39,37 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
   const p = await wajibRole("admin_kab", "viewer");
   const q = await searchParams;
   const per = periodeDariParam(teksParam(q, "periode"), bulanTahunWIB());
+  // Tabel Rekap: bawaan BULANAN; ?rekap=hari (tombol "Hari Ini") → harian, tanggal ?tgl= (bawaan hari ini).
+  const hariIni = tanggalIsoWIB();
+  const rekapHarian = teksParam(q, "rekap") === "hari";
+  const tglParam = teksParam(q, "tgl");
+  const tglRekap = tglParam && /^\d{4}-\d{2}-\d{2}$/.test(tglParam) && !Number.isNaN(Date.parse(tglParam)) && tglParam <= hariIni ? tglParam : hariIni;
+  const [thnTgl, blnTgl] = tglRekap.split("-").map(Number);
+  const tglBulanLain = thnTgl !== per.tahun || blnTgl !== per.bulan;
+
   const s = await supabaseServer();
-  const [r, tgt] = await Promise.all([ringkasanWilayah(s, per.tahun, per.bulan), ambilTargetPmAasRinci(s, per.tahun, per.bulan)]);
+  const [r, tgt, lapHarian, tgtHarian] = await Promise.all([
+    ringkasanWilayah(s, per.tahun, per.bulan),
+    ambilTargetPmAasRinci(s, per.tahun, per.bulan),
+    rekapHarian ? ambilLaporan(s, rentangTanggal(tglRekap, tglRekap)) : Promise.resolve(null),
+    // Target pembanding di mode harian = target bulan dari tanggal itu
+    rekapHarian && tglBulanLain ? ambilTargetPmAasRinci(s, thnTgl, blnTgl) : Promise.resolve(null),
+  ]);
   const target = tgt.total;
   const adaTargetKec = tgt.perKec.size > 0;
-  // Kecamatan tanpa target, tanam, dan panen PM AAS tidak ditampilkan di rekap.
-  const barisRekap = r.baris.filter((b) => (tgt.perKec.get(b.id) ?? 0) > 0 || b.pmAas.tanam > 0 || b.pmAas.panen > 0);
   const judulPeriode = `${NAMA_BULAN[per.bulan - 1]} ${per.tahun}`;
+
+  // Data tabel Rekap (bulanan atau harian)
+  const pmHari = lapHarian ? pmAasPerKec(lapHarian) : null;
+  const tgtRekap = tgtHarian ?? tgt;
+  const nilaiRekap = (id: number) => (pmHari ? (pmHari.perKec.get(id) ?? { tanam: 0, panen: 0 }) : (r.baris.find((b) => b.id === id)?.pmAas ?? { tanam: 0, panen: 0 }));
+  const totalRekap = pmHari ? pmHari.total : r.pmAas;
+  // Kecamatan tanpa target, tanam, dan panen PM AAS tidak ditampilkan di rekap.
+  const barisRekap = r.baris
+    .map((b) => ({ id: b.id, nama: b.nama, t: tgtRekap.perKec.get(b.id) ?? 0, ...nilaiRekap(b.id) }))
+    .filter((b) => b.t > 0 || b.tanam > 0 || b.panen > 0);
+  const judulRekap = rekapHarian ? `${tanggalPanjang(tglRekap)}${tglRekap === hariIni ? " (hari ini)" : ""}` : judulPeriode;
+  const lnk = (ubah: Record<string, string | null>) => urlDengan("/kab/pm-aas", q, ubah);
   const pct = target > 0 ? (r.pmAas.tanam / target) * 100 : 0;
   const sisa = target - r.pmAas.tanam;
   const bolehSet = p.role === "admin_kab";
@@ -173,9 +199,40 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-gray-800">Rekapitulasi Luas Tambah Tanam (LTT) PM AAS</h3>
-            <p className="text-[11px] text-gray-400">Periode: {judulPeriode}</p>
+            <p className="text-[11px] text-gray-400">Periode: {judulRekap}</p>
           </div>
-          <TombolUnduh href={`/api/unduh/pm-aas?tahun=${per.tahun}&bulan=${per.bulan}`} />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-gray-100 bg-gray-50 p-1">
+              {[
+                { label: "Hari Ini", aktif: rekapHarian, href: lnk({ rekap: "hari", tgl: null }) },
+                { label: "Bulanan", aktif: !rekapHarian, href: lnk({ rekap: null, tgl: null }) },
+              ].map((m) => (
+                <Link
+                  key={m.label}
+                  href={m.href}
+                  scroll={false}
+                  className={`rounded-md px-3 py-1 text-xs font-bold transition ${m.aktif ? "bg-green-600 text-white shadow-sm" : "text-gray-500 hover:text-green-600"}`}
+                >
+                  {m.label}
+                </Link>
+              ))}
+            </div>
+            {rekapHarian && (
+              <Form action="/kab/pm-aas" scroll={false} className="flex items-center">
+                <input type="hidden" name="rekap" value="hari" />
+                {teksParam(q, "periode") && <input type="hidden" name="periode" value={teksParam(q, "periode")!} />}
+                <TanggalOtomatis
+                  key={tglRekap}
+                  name="tgl"
+                  defaultValue={tglRekap}
+                  max={hariIni}
+                  aria-label="Tanggal rekap"
+                  className="cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-bold text-gray-700 shadow-sm outline-none focus:border-green-500"
+                />
+              </Form>
+            )}
+            <TombolUnduh href={`/api/unduh/pm-aas?${rekapHarian ? `tanggal=${tglRekap}` : `tahun=${per.tahun}&bulan=${per.bulan}`}`} />
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
@@ -183,29 +240,29 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
               <tr className="text-[11px] font-bold text-gray-600 uppercase">
                 <th rowSpan={2} className="border border-gray-100 bg-gray-50 p-2">No</th>
                 <th rowSpan={2} className="sticky left-0 z-10 shadow-[2px_0_0_0_#f3f4f6] border border-gray-100 bg-gray-50 p-2 text-left">Kecamatan</th>
-                <th colSpan={4} className="border border-gray-100 bg-green-50 p-2">PM AAS (Padi)</th>
+                <th colSpan={rekapHarian ? 3 : 4} className="border border-gray-100 bg-green-50 p-2">PM AAS (Padi)</th>
               </tr>
               <tr className="text-[10px] font-bold text-gray-400 uppercase">
-                <th className="border border-gray-100 p-2">Target (Ha)</th>
+                <th className="border border-gray-100 p-2">{rekapHarian ? `Target ${NAMA_BULAN[blnTgl - 1]} (Ha)` : "Target (Ha)"}</th>
                 <th className="border border-gray-100 p-2">Tanam (Ha)</th>
-                <th className="border border-gray-100 p-2">Capaian</th>
+                {!rekapHarian && <th className="border border-gray-100 p-2">Capaian</th>}
                 <th className="border border-gray-100 p-2">Panen (Ha)</th>
               </tr>
             </thead>
             <tbody>
               {barisRekap.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="border border-gray-100 p-4 text-center text-gray-400">Belum ada target maupun realisasi PM AAS.</td>
+                  <td colSpan={rekapHarian ? 5 : 6} className="border border-gray-100 p-4 text-center text-gray-400">Belum ada target maupun realisasi PM AAS.</td>
                 </tr>
               )}
               {barisRekap.map((b, i) => (
                 <tr key={b.id} className="group hover:bg-gray-50">
                   <td className="border border-gray-100 p-2 text-center text-gray-500">{i + 1}</td>
                   <td className="sticky left-0 z-10 shadow-[2px_0_0_0_#f3f4f6] border border-gray-100 bg-white p-2 font-semibold whitespace-nowrap text-gray-700 group-hover:bg-gray-50">{b.nama}</td>
-                  <td className={`border border-gray-100 p-2 text-right ${tgt.perKec.get(b.id) ? "font-bold text-blue-700" : "text-gray-300"}`}>{formatAngka(tgt.perKec.get(b.id) ?? 0)}</td>
-                  <td className={`border border-gray-100 p-2 text-right ${b.pmAas.tanam ? "font-bold" : "text-gray-300"}`}>{formatAngka(b.pmAas.tanam)}</td>
-                  <SelCapaian realisasi={b.pmAas.tanam} t={tgt.perKec.get(b.id) ?? 0} />
-                  <td className={`border border-gray-100 p-2 text-right ${b.pmAas.panen ? "font-bold" : "text-gray-300"}`}>{formatAngka(b.pmAas.panen)}</td>
+                  <td className={`border border-gray-100 p-2 text-right ${b.t ? "font-bold text-blue-700" : "text-gray-300"}`}>{formatAngka(b.t)}</td>
+                  <td className={`border border-gray-100 p-2 text-right ${b.tanam ? "font-bold" : "text-gray-300"}`}>{formatAngka(b.tanam)}</td>
+                  {!rekapHarian && <SelCapaian realisasi={b.tanam} t={b.t} />}
+                  <td className={`border border-gray-100 p-2 text-right ${b.panen ? "font-bold" : "text-gray-300"}`}>{formatAngka(b.panen)}</td>
                 </tr>
               ))}
             </tbody>
@@ -213,10 +270,10 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
               <tr className="bg-yellow-50 font-bold text-yellow-800">
                 <td className="border border-gray-100 p-2" />
                 <td className="sticky left-0 z-10 shadow-[2px_0_0_0_#f3f4f6] border border-gray-100 bg-yellow-50 p-2 text-left uppercase">Jumlah</td>
-                <td className="border border-gray-100 p-2 text-right">{formatAngka(target)}</td>
-                <td className="border border-gray-100 p-2 text-right">{formatAngka(r.pmAas.tanam)}</td>
-                <SelCapaian realisasi={r.pmAas.tanam} t={target} tebal />
-                <td className="border border-gray-100 p-2 text-right">{formatAngka(r.pmAas.panen)}</td>
+                <td className="border border-gray-100 p-2 text-right">{formatAngka(tgtRekap.total)}</td>
+                <td className="border border-gray-100 p-2 text-right">{formatAngka(totalRekap.tanam)}</td>
+                {!rekapHarian && <SelCapaian realisasi={totalRekap.tanam} t={tgtRekap.total} tebal />}
+                <td className="border border-gray-100 p-2 text-right">{formatAngka(totalRekap.panen)}</td>
               </tr>
             </tfoot>
           </table>
@@ -225,9 +282,13 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
         {/* Legenda */}
         <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 p-3 text-[11px] text-gray-600">
           <p className="mb-2 font-bold text-gray-700">Keterangan</p>
-          <KotakLegendaPersen />
+          {!rekapHarian && <KotakLegendaPersen />}
           <ul className="list-disc space-y-0.5 pl-4">
-            <li><b>Capaian</b> = Tanam PM AAS ÷ Target (kesanggupan) tanam kecamatan bulan {judulPeriode} × 100%.</li>
+            {rekapHarian ? (
+              <li><b>Mode Hari Ini</b>: Tanam &amp; Panen = laporan PM AAS tanggal {tanggalPanjang(tglRekap)} saja. Target = target bulan {NAMA_BULAN[blnTgl - 1]} {thnTgl} (pembanding); Capaian hanya dihitung di mode Bulanan.</li>
+            ) : (
+              <li><b>Capaian</b> = Tanam PM AAS ÷ Target (kesanggupan) tanam kecamatan bulan {judulPeriode} × 100%.</li>
+            )}
             <li>Kecamatan yang target, tanam, dan panen PM AAS-nya 0 tidak ditampilkan{r.baris.length > barisRekap.length ? ` (${r.baris.length - barisRekap.length} kecamatan)` : ""}.</li>
             <li>Baris <b>Jumlah</b>: target kabupaten = jumlah target seluruh kecamatan.</li>
           </ul>

@@ -9,10 +9,12 @@ import { TombolMuatUlang } from "@/components/tombol-muat-ulang";
 import { wajibRole } from "@/lib/auth";
 import { KerangkaHalaman } from "@/components/kerangka-halaman";
 import { supabaseServer } from "@/lib/supabase/server";
-import { NAMA_BULAN, bulanTahunWIB, formatAngka } from "@/lib/format";
+import { NAMA_BULAN, bulanTahunWIB, formatAngka, tanggalIsoWIB } from "@/lib/format";
 import {
-  KOLOM_DINAS, ambilTargetPmAas, kodePeriode, padiPerJenis, periodeDariParam, rekapDinas, rekapProvinsiPadi, ringkasanWilayah,
+  KOLOM_DINAS, ambilLaporan, ambilTargetPmAas, kodePeriode, padiPerJenis, periodeDariParam, rekapDinas, rekapProvinsiPadi, ringkasanWilayah,
 } from "@/lib/data";
+import { rentangTanggal, tanggalPanjang } from "@/lib/unduh";
+import { TanggalOtomatis } from "@/components/tanggal-otomatis";
 import { KartuRincianJenis } from "@/components/kartu-rincian-jenis";
 import { TabelLttProvinsi } from "@/components/tabel-ltt-provinsi";
 import { Donut, Gauge } from "@/components/grafik";
@@ -51,15 +53,22 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
   const per = periodeDariParam(teksParam(q, "periode"), bulanTahunWIB());
   const capaian = (PILIH_CAPAIAN as readonly string[]).includes(teksParam(q, "capaian") ?? "") ? (teksParam(q, "capaian") as (typeof PILIH_CAPAIAN)[number]) : "Padi";
 
+  // Rekap LTT format Dinas: bawaan BULANAN; ?rekap=hari (tombol "Hari Ini") → harian, tanggal ?tgl= (bawaan hari ini).
+  const hariIni = tanggalIsoWIB();
+  const rekapHarian = teksParam(q, "rekap") === "hari";
+  const tglParam = teksParam(q, "tgl");
+  const tglRekap = tglParam && /^\d{4}-\d{2}-\d{2}$/.test(tglParam) && !Number.isNaN(Date.parse(tglParam)) && tglParam <= hariIni ? tglParam : hariIni;
+
   const s = await supabaseServer();
-  const [r, targetPmAas, prov, waktuSinkron] = await Promise.all([
+  const [r, targetPmAas, prov, waktuSinkron, lapHarian] = await Promise.all([
     ringkasanWilayah(s, per.tahun, per.bulan),
     ambilTargetPmAas(s, per.tahun, per.bulan),
     rekapProvinsiPadi(s, per.tahun, per.bulan),
     sinkronTerakhir(),
+    rekapHarian ? ambilLaporan(s, rentangTanggal(tglRekap, tglRekap)) : Promise.resolve(null),
   ]);
   const sinkron = teksSinkron(waktuSinkron, true);
-  const dinas = rekapDinas(r.kecs, r.laporan);
+  const dinas = rekapDinas(r.kecs, lapHarian ?? r.laporan);
   const padiJenis = padiPerJenis(r.laporan);
 
   // Capaian kabupaten (gauge)
@@ -191,9 +200,43 @@ async function Isi({ searchParams }: { searchParams: CariParam }) {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-gray-800">Rekapitulasi Luas Tambah Tanam (LTT)</h3>
-            <p className="text-[11px] text-gray-400">Periode: {NAMA_BULAN[per.bulan - 1]} {per.tahun}</p>
+            <p className="text-[11px] text-gray-400">
+              Periode: {rekapHarian ? `${tanggalPanjang(tglRekap)}${tglRekap === hariIni ? " (hari ini)" : ""}` : `${NAMA_BULAN[per.bulan - 1]} ${per.tahun}`}
+            </p>
           </div>
-          <TombolUnduh href={`/api/unduh/rekap-dinas?${qsUnduh}`} className={KELAS_UNDUH} />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-gray-100 bg-gray-50 p-1">
+              {[
+                { label: "Hari Ini", aktif: rekapHarian, href: lnk({ rekap: "hari", tgl: null }) },
+                { label: "Bulanan", aktif: !rekapHarian, href: lnk({ rekap: null, tgl: null }) },
+              ].map((m) => (
+                <Link
+                  key={m.label}
+                  href={m.href}
+                  scroll={false}
+                  className={`rounded-md px-3 py-1 text-xs font-bold transition ${m.aktif ? "bg-green-600 text-white shadow-sm" : "text-gray-500 hover:text-green-600"}`}
+                >
+                  {m.label}
+                </Link>
+              ))}
+            </div>
+            {rekapHarian && (
+              <Form action="/kab" scroll={false} className="flex items-center">
+                <input type="hidden" name="rekap" value="hari" />
+                {teksParam(q, "periode") && <input type="hidden" name="periode" value={teksParam(q, "periode")!} />}
+                {capaian !== "Padi" && <input type="hidden" name="capaian" value={capaian} />}
+                <TanggalOtomatis
+                  key={tglRekap}
+                  name="tgl"
+                  defaultValue={tglRekap}
+                  max={hariIni}
+                  aria-label="Tanggal rekap"
+                  className="cursor-pointer rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-bold text-gray-700 shadow-sm outline-none focus:border-green-500"
+                />
+              </Form>
+            )}
+            <TombolUnduh href={`/api/unduh/rekap-dinas?${rekapHarian ? `tanggal=${tglRekap}` : qsUnduh}`} className={KELAS_UNDUH} />
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] border-collapse text-xs">

@@ -11,7 +11,7 @@ import {
   type Komoditas, type Supa,
 } from "@/lib/data";
 import { specTargetDesa } from "@/components/target-desa/unduh";
-import { lembarTabel, rentangTanggal, specLaporan, specLttProvinsi, specRealisasiPpl, specRekapDesa, specRekapDinas } from "@/lib/unduh";
+import { lembarTabel, rentangTanggal, specLaporan, specLttProvinsi, specRealisasiPpl, specPmAasHarian, specRekapDesa, specRekapDinas } from "@/lib/unduh";
 
 /**
  * GET /api/unduh/<jenis>?... — data untuk semua tombol unduh Excel.
@@ -161,6 +161,9 @@ async function unduhLttProvinsi(s: Supa, q: URLSearchParams) {
 
 // ─── Rekap LTT PM AAS (Padi) per kecamatan — sama dengan tabel /kab/pm-aas ───
 async function unduhPmAas(s: Supa, q: URLSearchParams) {
+  // ?tanggal=YYYY-MM-DD → rekap satu hari (tanpa Capaian, target = bulan tanggal itu); tanpa tanggal → per bulan
+  const tanggal = tglValid(q.get("tanggal"));
+  if (tanggal) return kirim(await specPmAasHarian(s, tanggal));
   const { tahun, bulan } = bulanDariQuery(q);
   const [r, tgt] = await Promise.all([ringkasanWilayah(s, tahun, bulan), ambilTargetPmAasRinci(s, tahun, bulan)]);
   // Kecamatan tanpa target, tanam, dan panen PM AAS tidak ikut (sama seperti di halaman)

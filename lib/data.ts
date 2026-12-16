@@ -799,6 +799,22 @@ export type RingkasanWilayah = {
 const kosongTP = (): TanamPanen => ({ tanam: 0, panen: 0 });
 const perKom = <T,>(f: () => T) => ({ Padi: f(), Jagung: f(), "Ubi Kayu": f() }) as Record<Komoditas, T>;
 
+/** PM AAS (Padi, metode "PM AAS") per kecamatan dari daftar laporan — aturan sama dengan ringkasanWilayah. Untuk rekap harian. */
+export function pmAasPerKec(lap: BarisLaporan[]): { perKec: Map<number, TanamPanen>; total: TanamPanen } {
+  const perKec = new Map<number, TanamPanen>();
+  const total = kosongTP();
+  for (const l of lap) {
+    if (l.komoditas !== "Padi" || l.metode !== "PM AAS") continue;
+    const b = perKec.get(l.kecamatanId) ?? kosongTP();
+    b.tanam += l.tanam;
+    b.panen += l.panen;
+    perKec.set(l.kecamatanId, b);
+    total.tanam += l.tanam;
+    total.panen += l.panen;
+  }
+  return { perKec, total };
+}
+
 /**
  * Kab: baris = kecamatan, target = Target Provinsi per kecamatan (`target_provinsi`, diisi Admin Kab).
  * BPP: kecamatanId diisi → baris = desa di kecamatan itu, target = Target Provinsi kecamatannya.
